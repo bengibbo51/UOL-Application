@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>UniLeeds Timetable</title>
+  <style>
+    /* ---------- Colours and sizes ---------- */
+    :root {
+      --ink: #000000;        /* main text: black */
+      --muted: #555555;      /* secondary text: dark grey */
+      --line: #cccccc;       /* borders: light grey */
+      --soft: #f2f2f2;       /* light grey backgrounds */
+      --dark: #000000;       /* buttons, progress bar: black */
+      --red: #000000;        /* unread badge, "now" line: black (kept the name so nothing else changes) */
+      --hour: 64px;          /* height of one hour in the weekly grid */
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: white; }
+    button { font-family: inherit; }
+    .hidden { display: none !important; }
+
+    /* ---------- Top bar ---------- */
+    .topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 28px; padding: 14px 32px; background: white; border-bottom: 2px solid var(--line); }
+    .logo { font-weight: 800; font-size: 1.2rem; }
+    .links { display: flex; gap: 22px; flex: 1; }
+    .links a { color: var(--ink); font-size: 1.05rem; }
+    .links a.current { font-weight: 700; }
+
+    /* ---------- Notification bell ---------- */
+    .bell-wrap { position: relative; }
+    .bell { position: relative; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%; background: white; color: var(--ink); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .badge { position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--red); color: white; font-size: .75rem; font-weight: 700; line-height: 20px; text-align: center; }
+
+    .panel { position: absolute; right: 0; top: 54px; width: 380px; max-height: 70vh; overflow-y: auto; background: white; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
+    .panel-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: white; }
+    .panel-head h2 { font-size: 1.05rem; }
+    .link-btn { border: none; background: none; color: var(--ink); text-decoration: underline; cursor: pointer; font-size: .9rem; }
+
+    .notif { display: flex; gap: 10px; padding: 14px 16px; border-bottom: 1px solid #e5e5e5; cursor: pointer; }
+    .notif.unread { background: #f7f7f7; }
+    .notif.unread .notif-title::before { content: "●"; color: var(--red); margin-right: 6px; font-size: .8rem; }
+    .notif-body { flex: 1; }
+    .notif-title { font-weight: 700; margin: 4px 0 2px; }
+    .notif-text { font-size: .92rem; color: var(--muted); }
+    .notif-time { font-size: .8rem; color: var(--muted); margin-top: 4px; }
+
+    .tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: .72rem; font-weight: 700; letter-spacing: .03em; }
+    .tag-ROOM_CHANGE  { background: #000000; color: #ffffff; }
+    .tag-CANCELLED    { background: #000000; color: #ffffff; }
+    .tag-ANNOUNCEMENT { background: #ffffff; color: #000000; border: 1px solid #000000; }
+    .tag-REMINDER     { background: #ffffff; color: #000000; border: 1px solid #000000; }
+
+    .panel-foot { padding: 14px 16px; background: var(--soft); }
+    .panel-foot summary { cursor: pointer; font-size: .9rem; font-weight: 600; }
+    .demo-form { display: grid; gap: 8px; margin-top: 10px; }
+    .demo-form input, .demo-form select { padding: 8px; border: 1px solid var(--line); border-radius: 6px; font-size: .9rem; font-family: inherit; }
+    .btn { padding: 10px 14px; border: none; border-radius: 6px; background: var(--dark); color: white; font-weight: 600; cursor: pointer; font-size: .95rem; }
+    .btn-outline { background: white; color: var(--ink); border: 1px solid var(--dark); }
+
+    /* ---------- Pop-up toasts for new notifications ---------- */
+    .toasts { position: fixed; right: 20px; bottom: 20px; z-index: 30; display: grid; gap: 10px; width: 340px; max-width: calc(100vw - 40px); }
+    .toast { background: white; border: 1px solid var(--line); border-left: 5px solid var(--dark); border-radius: 8px; padding: 12px 14px; box-shadow: 0 6px 18px rgba(0,0,0,.15); animation: slide-in .25s ease-out; }
+    .toast-head { display: flex; justify-content: space-between; align-items: center; }
+    .toast-close { border: none; background: none; font-size: 1.1rem; cursor: pointer; }
+    @keyframes slide-in { from { transform: translateY(20px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+    /* ---------- Page ---------- */
+    main { max-width: 1200px; margin: 0 auto; padding: 32px; }
+    h1 { font-size: 2rem; margin-bottom: 24px; }
+    h2.section { font-size: 1.3rem; margin-bottom: 12px; }
+
+    /* ---------- Upcoming module ---------- */
+    .hero { border: 3px solid var(--dark); border-radius: 12px; padding: 26px 24px; margin-bottom: 20px; }
+    .status { font-size: .85rem; font-weight: 700; letter-spacing: .06em; color: var(--muted); margin-bottom: 8px; }
+    .status::before { content: "●"; margin-right: 8px; }
+    .status.live::before { color: var(--red); }
+    .hero-code { font-size: .95rem; font-weight: 700; color: var(--muted); }
+    .hero-name { font-size: 1.9rem; font-weight: 800; margin: 2px 0 10px; }
+    .detail { font-size: 1.05rem; margin-bottom: 4px; }
+    .progress { height: 10px; background: #e5e5e5; border-radius: 5px; margin-top: 16px; overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--dark); border-radius: 5px; transition: width .5s; }
+
+    .next-card { border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin-bottom: 28px; display: flex; justify-content: space-between; gap: 16px; align-items: center; }
+    .next-when { text-align: right; flex-shrink: 0; }
+    .next-when b { display: block; font-size: 1.3rem; }
+
+    .today { border: 1px solid var(--line); border-radius: 12px; padding: 22px; }
+    .row { display: flex; gap: 20px; padding: 14px 0; border-bottom: 1px solid #e5e5e5; align-items: baseline; }
+    .row:last-child { border-bottom: none; }
+    .row.past { color: #999999; }
+    .row.live { font-weight: 700; }
+    .row-time { width: 120px; flex-shrink: 0; font-weight: 700; }
+
+    /* ---------- Weekly timetable grid ---------- */
+    .week-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+    .week { display: grid; grid-template-columns: 64px repeat(5, 1fr); min-width: 760px; }
+    .week-head { padding: 12px; text-align: center; font-weight: 700; background: var(--soft); border-bottom: 1px solid var(--line); }
+    .week-head.is-today { background: var(--dark); color: white; }
+    .time-col { border-right: 1px solid var(--line); }
+    .time-label { height: var(--hour); padding: 4px 8px; font-size: .8rem; color: var(--muted); text-align: right; }
+    .day-col {
+      position: relative;
+      border-right: 1px solid #e5e5e5;
+      background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--hour) - 1px), #e5e5e5 calc(var(--hour) - 1px), #e5e5e5 var(--hour));
+    }
+    .day-col:last-child { border-right: none; }
+    .day-col.is-today { background-color: #f7f7f7; }
+    .block { position: absolute; left: 4px; right: 4px; border-radius: 6px; padding: 6px 8px; font-size: .78rem; line-height: 1.3; overflow: hidden; border: 1px solid; border-left: 4px solid; }
+    .block b { font-size: .88rem; }
+    .now-line { position: absolute; left: 0; right: 0; height: 2px; background: var(--red); z-index: 2; }
+    .now-line::before { content: ""; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--red); }
+
+    /* ---------- Phone layout ---------- */
+    @media (max-width: 800px) {
+      .topbar { padding: 12px 16px; gap: 14px; }
+      .links { gap: 14px; }
+      .panel { position: fixed; left: 8px; right: 8px; top: 72px; width: auto; }
+      main { padding: 20px 16px; }
+      h1 { font-size: 1.5rem; }
+      .hero-name { font-size: 1.5rem; }
+      .next-card { flex-direction: column; align-items: flex-start; }
+      .next-when { text-align: left; }
+      .row { flex-direction: column; gap: 2px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ===== Top bar ===== -->
+  <header class="topbar">
+    <div class="logo">UniLeeds</div>
+    <nav class="links">
+      <a href="#" id="link-upcoming" class="current" onclick="showView('upcoming'); return false;">Upcoming</a>
+      <a href="#" id="link-week" onclick="showView('week'); return false;">Timetable</a>
+    </nav>
+
+    <!-- Notification bell + panel -->
+    <div class="bell-wrap">
+      <button class="bell" onclick="togglePanel()" aria-label="Notifications">
+        <!-- Bell icon drawn with SVG (no emoji) -->
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
+          <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+        </svg>
+        <span id="badge" class="badge hidden">0</span>
+      </button>
+
+      <div id="panel" class="panel hidden">
+        <div class="panel-head">
+          <h2>Notifications</h2>
+          <button class="link-btn" onclick="markAllRead()">Mark all as read</button>
+        </div>
+        <div id="notif-list"></div>
+
+        <div class="panel-foot">
+          <button id="alerts-btn" class="btn btn-outline" onclick="enableAlerts()">Turn on phone/desktop alerts</button>
+
+          <details style="margin-top: 12px;">
+            <summary>Demo: send a notification</summary>
+            <form class="demo-form" onsubmit="sendDemo(event)">
+              <select id="demo-type">
+                <option value="ROOM_CHANGE">Room change</option>
+                <option value="CANCELLED">Cancelled</option>
+                <option value="ANNOUNCEMENT">Announcement</option>
+                <option value="REMINDER">Reminder</option>
+              </select>
+              <input id="demo-module" placeholder="Module code, e.g. COMP1850" required>
+              <input id="demo-title" placeholder="Title" required>
+              <input id="demo-body" placeholder="Message" required>
+              <button class="btn" type="submit">Send</button>
+            </form>
+          </details>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===== UPCOMING VIEW ===== -->
+  <main id="view-upcoming">
+    <h1 id="greeting"></h1>
+
+    <section id="hero" class="hero"></section>
+    <section id="next-card" class="next-card hidden"></section>
+
+    <section class="today">
+      <h2 class="section">Today</h2>
+      <div id="today-list"></div>
+    </section>
+  </main>
+
+  <!-- ===== WEEKLY TIMETABLE VIEW ===== -->
+  <main id="view-week" class="hidden">
+    <h1>Weekly timetable</h1>
+    <div class="week-wrap">
+      <div class="week" id="week"></div>
+    </div>
+  </main>
+
+  <!-- Pop-ups for new notifications -->
+  <div id="toasts" class="toasts"></div>
+
+  <script>
+    const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+    const START_HOUR = 9;    // grid starts at 09:00
+    const END_HOUR = 18;     // grid ends at 18:00
+    const HOUR_PX = 64;      // must match --hour in the CSS
+
+    const TYPE_LABELS = {
+      ROOM_CHANGE: 'Room change',
+      CANCELLED: 'Cancelled',
+      ANNOUNCEMENT: 'Announcement',
+      REMINDER: 'Reminder'
+    };
+
+    // Shades of grey for modules in the weekly grid: [background, border]
+    const MODULE_COLOURS = [
+      ['#ffffff', '#000000'], ['#eeeeee', '#000000'], ['#dddddd', '#000000']
+    ];
+
+    // ---------- Small helpers ----------
+
+    // Stops text typed into the demo form being treated as HTML
+    function esc(text) {
+      return String(text).replace(/[&<>"']/g, c =>
+        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    // "14:30" -> 870 (minutes since midnight)
+    function toMinutes(time) {
+      const [h, m] = time.split(':').map(Number);
+      return h * 60 + m;
+    }
+
+    // 135 -> "2 h 15 min"
+    function formatDuration(mins) {
+      if (mins < 60) return `${mins} min`;
+      if (mins < 24 * 60) {
+        const h = Math.floor(mins / 60), m = mins % 60;
+        return m === 0 ? `${h} h` : `${h} h ${m} min`;
+      }
+      const days = Math.round(mins / (24 * 60));
+      return `${days} day${days > 1 ? 's' : ''}`;
+    }
+
+    // A time in the past -> "5 min ago", "3 h ago", "2 days ago"
+    function timeAgo(ms) {
+      const mins = Math.floor((Date.now() - ms) / 60000);
+      if (mins < 1) return 'just now';
+      if (mins < 60) return `${mins} min ago`;
+      const hours = Math.floor(mins / 60);
+      if (hours < 24) return `${hours} h ago`;
+      const days = Math.floor(hours / 24);
+      return `${days} day${days > 1 ? 's' : ''} ago`;
+    }
+
+    // Each different module gets the next colour in the list
+    function colourFor(moduleCode, allCodes) {
+      const index = allCodes.indexOf(moduleCode);
+      return MODULE_COLOURS[index % MODULE_COLOURS.length];
+    }
+
+    // ---------- Switch between Upcoming and Timetable ----------
+    function showView(name) {
+      ['upcoming', 'week'].forEach(v => {
+        document.getElementById('view-' + v).classList.toggle('hidden', v !== name);
+        document.getElementById('link-' + v).classList.toggle('current', v === name);
+      });
+    }
+
+    function setGreeting() {
+      const hour = new Date().getHours();
+      const part = hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening';
+      document.getElementById('greeting').textContent = `Good ${part}`;
+    }
+
+    // =====================================================
+    // FEATURE 1: UPCOMING MODULE
+    // =====================================================
+    async function loadUpcoming() {
+      const data = await (await fetch('/api/upcoming')).json();
+      const hero = document.getElementById('hero');
+      const nextCard = document.getElementById('next-card');
+
+      if (data.current) {
+        // A class is on right now: big card = now, small card = next
+        const c = data.current;
+        hero.innerHTML = classCard(c.entry,
+          `<div class="status live">HAPPENING NOW · ENDS IN ${formatDuration(c.minutes).toUpperCase()}</div>`,
+          `<div class="progress"><div class="progress-fill" style="width:${c.progressPercent}%"></div></div>`);
+
+        if (data.next) {
+          const n = data.next;
+          nextCard.innerHTML = `
+            <div>
+              <div class="status">UP NEXT</div>
+              <div><b>${n.entry.moduleCode}</b> · ${n.entry.moduleName}</div>
+              <div class="detail">${n.entry.type} · ${n.entry.room}</div>
+            </div>
+            <div class="next-when">${n.whenLabel} ${n.entry.start}<b>in ${formatDuration(n.minutes)}</b></div>`;
+          nextCard.classList.remove('hidden');
+        } else {
+          nextCard.classList.add('hidden');
+        }
+      } else if (data.next) {
+        // No class right now: big card = next class
+        const n = data.next;
+        hero.innerHTML = classCard(n.entry,
+          `<div class="status">NEXT CLASS · ${n.whenLabel.toUpperCase()} AT ${n.entry.start} · IN ${formatDuration(n.minutes).toUpperCase()}</div>`,
+          '');
+        nextCard.classList.add('hidden');
+      } else {
+        hero.innerHTML = `<div class="hero-name">No classes this week</div>`;
+        nextCard.classList.add('hidden');
+      }
+
+      // Today's list
+      const now = new Date();
+      const nowMins = now.getHours() * 60 + now.getMinutes();
+      document.getElementById('today-list').innerHTML = data.today.length === 0
+        ? '<p class="detail">No classes today.</p>'
+        : data.today.map(e => {
+            const state = nowMins >= toMinutes(e.end) ? 'past'
+                        : nowMins >= toMinutes(e.start) ? 'live' : '';
+            return `
+              <div class="row ${state}">
+                <div class="row-time">${e.start} – ${e.end}</div>
+                <div>${e.moduleCode} ${e.moduleName} · ${e.type} · ${e.room}</div>
+              </div>`;
+          }).join('');
+    }
+
+    function classCard(entry, statusHtml, extraHtml) {
+      return `
+        ${statusHtml}
+        <div class="hero-code">${entry.moduleCode}</div>
+        <div class="hero-name">${entry.moduleName}</div>
+        <div class="detail">${entry.type} · ${entry.start} – ${entry.end} · ${entry.lecturer}</div>
+        <div class="detail"><b>${entry.room}</b></div>
+        ${extraHtml}`;
+    }
+
+    // =====================================================
+    // FEATURE 2: WEEKLY TIMETABLE
+    // =====================================================
+    async function loadTimetable() {
+      const all = await (await fetch('/api/timetable')).json();
+
+      const now = new Date();
+      const today = DAYS[now.getDay()];
+      const nowMins = now.getHours() * 60 + now.getMinutes();
+      const gridHeight = (END_HOUR - START_HOUR) * HOUR_PX;
+      const allCodes = [...new Set(all.map(e => e.moduleCode))];   // each module once
+
+      // Row 1: empty corner + day names
+      let html = '<div class="week-head"></div>';
+      html += WEEKDAYS.map(d =>
+        `<div class="week-head ${d === today ? 'is-today' : ''}">${d}</div>`).join('');
+
+      // Column 1: the times down the side
+      let times = '';
+      for (let h = START_HOUR; h < END_HOUR; h++) {
+        times += `<div class="time-label">${String(h).padStart(2, '0')}:00</div>`;
+      }
+      html += `<div class="time-col">${times}</div>`;
+
+      // Columns 2–6: one per day, class blocks placed by time
+      WEEKDAYS.forEach(d => {
+        const blocks = all.filter(e => e.day === d).map(e => {
+          const top = (toMinutes(e.start) - START_HOUR * 60) / 60 * HOUR_PX;
+          const height = (toMinutes(e.end) - toMinutes(e.start)) / 60 * HOUR_PX;
+          const [bg, border] = colourFor(e.moduleCode, allCodes);
+          return `
+            <div class="block" style="top:${top}px; height:${height}px; background:${bg}; border-color:${border};"
+                 title="${e.moduleName} · ${e.lecturer}">
+              <b>${e.moduleCode}</b> ${e.type}<br>${e.start}–${e.end}<br>${e.room}
+            </div>`;
+        }).join('');
+
+        let nowLine = '';
+        if (d === today && nowMins >= START_HOUR * 60 && nowMins < END_HOUR * 60) {
+          const top = (nowMins - START_HOUR * 60) / 60 * HOUR_PX;
+          nowLine = `<div class="now-line" style="top:${top}px;"></div>`;
+        }
+
+        html += `<div class="day-col ${d === today ? 'is-today' : ''}" style="height:${gridHeight}px;">${blocks}${nowLine}</div>`;
+      });
+
+      document.getElementById('week').innerHTML = html;
+    }
+
+    // =====================================================
+    // FEATURE 3: NOTIFICATIONS
+    // =====================================================
+    const seenIds = new Set();   // notifications already shown on this page
+    let firstLoad = true;
+
+    async function loadNotifications() {
+      const data = await (await fetch('/api/notifications')).json();
+
+      // Unread badge on the bell
+      const badge = document.getElementById('badge');
+      badge.textContent = data.unreadCount;
+      badge.classList.toggle('hidden', data.unreadCount === 0);
+
+      // The list inside the bell panel
+      document.getElementById('notif-list').innerHTML = data.items.length === 0
+        ? '<p style="padding:16px;" class="notif-text">No notifications yet.</p>'
+        : data.items.map(n => `
+            <div class="notif ${n.read ? '' : 'unread'}" onclick="markRead(${n.id})">
+              <div class="notif-body">
+                <span class="tag tag-${esc(n.type)}">${esc(TYPE_LABELS[n.type] || n.type)}</span>
+                <span class="notif-text">${esc(n.moduleCode)}</span>
+                <div class="notif-title">${esc(n.title)}</div>
+                <div class="notif-text">${esc(n.body)}</div>
+                <div class="notif-time">${timeAgo(n.createdAt)}</div>
+              </div>
+            </div>`).join('');
+
+      // Pop-ups: on first open, the unread ones; after that, anything new
+      const toShow = firstLoad
+        ? data.items.filter(n => !n.read).slice(0, 3)
+        : data.items.filter(n => !seenIds.has(n.id));
+
+      toShow.forEach(n => {
+        showToast(n);
+        if (!firstLoad) showSystemAlert(n);
+      });
+
+      data.items.forEach(n => seenIds.add(n.id));
+      firstLoad = false;
+    }
+
+    function showToast(n) {
+      const toast = document.createElement('div');
+      toast.className = 'toast';
+      toast.innerHTML = `
+        <div class="toast-head">
+          <span class="tag tag-${esc(n.type)}">${esc(TYPE_LABELS[n.type] || n.type)}</span>
+          <button class="toast-close" aria-label="Close">×</button>
+        </div>
+        <div class="notif-title">${esc(n.moduleCode)}: ${esc(n.title)}</div>
+        <div class="notif-text">${esc(n.body)}</div>`;
+      toast.querySelector('.toast-close').onclick = () => toast.remove();
+      document.getElementById('toasts').appendChild(toast);
+      setTimeout(() => toast.remove(), 8000);   // disappears after 8 seconds
+    }
+
+    // Alert outside the page (phone/desktop), if the user allowed it
+    function showSystemAlert(n) {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification(`${n.moduleCode}: ${n.title}`, { body: n.body });
+      }
+    }
+
+    async function enableAlerts() {
+      if (!('Notification' in window)) {
+        alert('This browser does not support alerts.');
+        return;
+      }
+      const result = await Notification.requestPermission();
+      updateAlertsButton();
+      if (result === 'granted') {
+        new Notification('Alerts are on', { body: 'You will be told about room changes and announcements.' });
+      }
+    }
+
+    function updateAlertsButton() {
+      const btn = document.getElementById('alerts-btn');
+      if ('Notification' in window && Notification.permission === 'granted') {
+        btn.textContent = 'Alerts are on';
+        btn.disabled = true;
+      }
+    }
+
+    function togglePanel() {
+      document.getElementById('panel').classList.toggle('hidden');
+    }
+
+    async function markRead(id) {
+      await fetch(`/api/notifications/${id}/read`, { method: 'POST' });
+      loadNotifications();
+    }
+
+    async function markAllRead() {
+      await fetch('/api/notifications/read-all', { method: 'POST' });
+      loadNotifications();
+    }
+
+    // Demo form: sends a notification, as a lecturer would
+    async function sendDemo(event) {
+      event.preventDefault();
+      await fetch('/api/notifications', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: document.getElementById('demo-type').value,
+          moduleCode: document.getElementById('demo-module').value,
+          title: document.getElementById('demo-title').value,
+          body: document.getElementById('demo-body').value
+        })
+      });
+      event.target.reset();
+      loadNotifications();   // the new one pops up straight away
+    }
+
+    // Close the panel when clicking anywhere else
+    document.addEventListener('click', e => {
+      if (!e.target.closest('.bell-wrap')) {
+        document.getElementById('panel').classList.add('hidden');
+      }
+    });
+
+    // ---------- Start ----------
+    setGreeting();
+    updateAlertsButton();
+    loadUpcoming();
+    loadTimetable();
+    loadNotifications();
+
+    // Keep everything up to date while the page is open
+    setInterval(loadNotifications, 15000);   // check for new notifications every 15 seconds
+    setInterval(loadUpcoming, 30000);        // refresh countdowns every 30 seconds
+    setInterval(loadTimetable, 60000);       // move the "now" line every minute
+  </script>
+</body>
+</html>
