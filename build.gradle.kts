@@ -1,9 +1,9 @@
 plugins {
     // Kotlin for the JVM
-    kotlin("jvm") version "2.1.0"
+    kotlin("jvm") version "2.2.20"
 
     // Lets @Serializable turn classes into JSON
-    kotlin("plugin.serialization") version "2.1.0"
+    kotlin("plugin.serialization") version "2.2.20"
 
     // Makes the project runnable with ./gradlew run
     application
