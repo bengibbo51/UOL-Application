@@ -1,74 +1,52 @@
 package timetableapp
 
-import io.ktor.http.*
-import io.ktor.serialization.kotlinx.json.*
-import io.ktor.server.application.*
-import io.ktor.server.engine.*
-import io.ktor.server.http.content.*
-import io.ktor.server.netty.*
-import io.ktor.server.plugins.contentnegotiation.*
-import io.ktor.server.request.*
-import io.ktor.server.response.*
-import io.ktor.server.routing.*
+import io.ktor.http.HttpStatusCode
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.application.Application
+import io.ktor.server.application.install
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.http.content.staticResources
+import io.ktor.server.netty.Netty
+import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.request.receive
+import io.ktor.server.response.respond
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.routing
 
+// Starts the server on http://localhost:8080
 fun main() {
     embeddedServer(Netty, port = 8080, module = Application::module).start(wait = true)
 }
 
 fun Application.module() {
-    install(ContentNegotiation) { json() }
-    initDatabase()
+    install(ContentNegotiation) { json() }   // send and receive JSON
+    initDatabase()                           // tables + sample data
 
     routing {
-        // Serves index.html from resources/static
+        // The web page (src/main/resources/static/index.html)
         staticResources("/", "static")
 
-        route("/api") {
+        // Timetable: every class in the week
+        get("/api/timetable") {
+            call.respond(getTimetable())
+        }
 
-            // ---------- Timetable ----------
+        // Notifications: the list, newest first
+        get("/api/notifications") {
+            call.respond(getNotifications())
+        }
 
-            // GET /api/timetable  → the whole week
-            get("/timetable") {
-                call.respond(TimetableRepo.all())
-            }
+        // Notifications: add a new one (used by the "Send" form)
+        post("/api/notifications") {
+            addNotification(call.receive<NewNotification>())
+            call.respond(HttpStatusCode.Created)
+        }
 
-            // ---------- Upcoming module ----------
-
-            // GET /api/upcoming  → class now, next class, and today's classes
-            get("/upcoming") {
-                call.respond(TimetableRepo.upcoming())
-            }
-
-            // ---------- Notifications ----------
-
-            // GET /api/notifications  → all notifications + unread count
-            get("/notifications") {
-                call.respond(NotificationRepo.list())
-            }
-
-            // POST /api/notifications  → create one (used by the demo form, or a lecturer)
-            post("/notifications") {
-                val new = call.receive<NewNotification>()
-                call.respond(HttpStatusCode.Created, NotificationRepo.add(new))
-            }
-
-            // POST /api/notifications/read-all  → mark everything as read
-            post("/notifications/read-all") {
-                NotificationRepo.markAllRead()
-                call.respond(HttpStatusCode.OK)
-            }
-
-            // POST /api/notifications/5/read  → mark one as read
-            post("/notifications/{id}/read") {
-                val id = call.parameters["id"]?.toIntOrNull()
-                if (id == null) {
-                    call.respond(HttpStatusCode.BadRequest)
-                } else if (NotificationRepo.markRead(id)) {
-                    call.respond(HttpStatusCode.OK)
-                } else {
-                    call.respond(HttpStatusCode.NotFound)
-                }
-            }
+        // Notifications: mark them all as read (when the bell is opened)
+        post("/api/notifications/read") {
+            markAllRead()
+            call.respond(HttpStatusCode.OK)
         }
     }
 }
