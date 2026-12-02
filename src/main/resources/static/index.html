@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>UniLeeds Timetable</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; color: #000; background: #fff; }
+    .hidden { display: none !important; }
+
+    /* Top bar */
+    header { display: flex; align-items: center; gap: 24px; padding: 14px 24px; border-bottom: 2px solid #000; }
+    header b { font-size: 1.2rem; }
+    nav { flex: 1; display: flex; gap: 16px; }
+    nav a { color: #000; }
+    nav a.current { font-weight: 700; }
+
+    /* Bell */
+    .bell-wrap { position: relative; }
+    .bell { width: 42px; height: 42px; border: 1px solid #000; border-radius: 50%; background: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .count { position: absolute; top: -6px; right: -6px; background: #000; color: #fff; border-radius: 10px; padding: 1px 6px; font-size: .75rem; font-weight: 700; }
+    .panel { position: absolute; right: 0; top: 50px; width: 340px; max-width: 90vw; background: #fff; border: 1px solid #000; border-radius: 8px; z-index: 10; }
+    .note { padding: 12px 14px; border-bottom: 1px solid #ddd; }
+    .note small { color: #555; }
+    form { display: grid; gap: 6px; padding: 12px 14px; background: #f2f2f2; }
+    input, button { padding: 8px; font: inherit; border: 1px solid #000; border-radius: 6px; }
+    button.send { background: #000; color: #fff; cursor: pointer; }
+
+    /* Pop-up for a new notification */
+    .toast { position: fixed; right: 20px; bottom: 20px; width: 300px; background: #fff; border: 2px solid #000; border-radius: 8px; padding: 12px 14px; }
+
+    /* Page */
+    main { max-width: 1000px; margin: 0 auto; padding: 24px; }
+    h1 { margin-bottom: 20px; }
+    .card { border: 2px solid #000; border-radius: 10px; padding: 20px; margin-bottom: 16px; }
+    .label { font-size: .8rem; font-weight: 700; letter-spacing: .05em; color: #555; }
+    .big { font-size: 1.6rem; font-weight: 800; margin: 4px 0 8px; }
+    .bar { height: 8px; background: #ddd; border-radius: 4px; margin-top: 12px; }
+    .bar div { height: 100%; background: #000; border-radius: 4px; }
+
+    /* Weekly grid: 1 hour = 60px */
+    .grid-wrap { overflow-x: auto; }
+    .grid { display: grid; grid-template-columns: 50px repeat(5, 1fr); min-width: 650px; border: 1px solid #000; }
+    .day-name { padding: 8px; text-align: center; font-weight: 700; border-bottom: 1px solid #000; }
+    .day-name.today { background: #000; color: #fff; }
+    .times div { height: 60px; font-size: .75rem; padding: 2px 4px; color: #555; }
+    .day { position: relative; height: 540px; border-left: 1px solid #ddd; }
+    .class { position: absolute; left: 3px; right: 3px; border: 1px solid #000; border-left: 4px solid #000; border-radius: 4px; background: #f2f2f2; padding: 4px 6px; font-size: .75rem; overflow: hidden; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <b>UniLeeds</b>
+    <nav>
+      <a href="#" id="link-upcoming" class="current" onclick="show('upcoming'); return false;">Upcoming</a>
+      <a href="#" id="link-week" onclick="show('week'); return false;">Timetable</a>
+    </nav>
+
+    <div class="bell-wrap">
+      <button class="bell" onclick="openBell()" aria-label="Notifications">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2">
+          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
+          <path d="M13.7 21a2 2 0 0 1-3.4 0"></path>
+        </svg>
+      </button>
+      <span id="count" class="count hidden"></span>
+
+      <div id="panel" class="panel hidden">
+        <div id="notes"></div>
+        <form onsubmit="sendNotification(event)">
+          <b>Send a notification</b>
+          <input id="f-module" placeholder="Module code" required>
+          <input id="f-title" placeholder="Title" required>
+          <input id="f-body" placeholder="Message" required>
+          <button class="send">Send</button>
+        </form>
+      </div>
+    </div>
+  </header>
+
+  <!-- Upcoming module -->
+  <main id="page-upcoming">
+    <h1>Upcoming</h1>
+    <div id="upcoming"></div>
+  </main>
+
+  <!-- Weekly timetable -->
+  <main id="page-week" class="hidden">
+    <h1>Timetable</h1>
+    <div class="grid-wrap"><div class="grid" id="grid"></div></div>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+    const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    let timetable = [];
+    let seen = [];          // ids of notifications already shown
+
+    // "14:30" -> 870 minutes
+    function minutes(time) {
+      const [h, m] = time.split(':').map(Number);
+      return h * 60 + m;
+    }
+
+    // Stops typed text being treated as HTML
+    function safe(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    function show(page) {
+      for (const p of ['upcoming', 'week']) {
+        document.getElementById('page-' + p).classList.toggle('hidden', p !== page);
+        document.getElementById('link-' + p).classList.toggle('current', p === page);
+      }
+    }
+
+    // ---------- Feature 1: Upcoming module ----------
+    function showUpcoming() {
+      const now = new Date();
+      const today = DAYS[now.getDay()];
+      const nowMins = now.getHours() * 60 + now.getMinutes();
+
+      // Class happening right now
+      const current = timetable.find(c =>
+        c.day === today && nowMins >= minutes(c.start) && nowMins < minutes(c.end));
+
+      // Next class: later today, or the first one on the following days
+      let next = null, nextDay = '';
+      for (let i = 0; i < 7 && !next; i++) {
+        const day = DAYS[(now.getDay() + i) % 7];
+        next = timetable
+          .filter(c => c.day === day && (i > 0 || minutes(c.start) > nowMins))
+          .sort((a, b) => minutes(a.start) - minutes(b.start))[0];
+        nextDay = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : day;
+      }
+
+      let html = '';
+      if (current) {
+        const done = (nowMins - minutes(current.start)) / (minutes(current.end) - minutes(current.start)) * 100;
+        html += `
+          <div class="card">
+            <div class="label">NOW · ENDS IN ${minutes(current.end) - nowMins} MIN</div>
+            <div class="big">${current.moduleCode} ${current.moduleName}</div>
+            <div>${current.type} · ${current.start}–${current.end} · <b>${current.room}</b></div>
+            <div class="bar"><div style="width:${done}%"></div></div>
+          </div>`;
+      }
+      if (next) {
+        html += `
+          <div class="card">
+            <div class="label">NEXT · ${nextDay.toUpperCase()} AT ${next.start}</div>
+            <div class="big">${next.moduleCode} ${next.moduleName}</div>
+            <div>${next.type} · ${next.start}–${next.end} · <b>${next.room}</b></div>
+          </div>`;
+      }
+      document.getElementById('upcoming').innerHTML = html || '<p>No classes this week.</p>';
+    }
+
+    // ---------- Feature 2: Weekly timetable ----------
+    function showWeek() {
+      const today = DAYS[new Date().getDay()];
+      let html = '<div></div>';
+      for (const d of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']) {
+        html += `<div class="day-name ${d === today ? 'today' : ''}">${d}</div>`;
+      }
+
+      // Times down the side: 09:00 to 17:00
+      html += '<div class="times">';
+      for (let h = 9; h < 18; h++) html += `<div>${h}:00</div>`;
+      html += '</div>';
+
+      // One column per day, classes placed by time (9:00 = top)
+      for (const d of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']) {
+        html += '<div class="day">';
+        for (const c of timetable.filter(c => c.day === d)) {
+          const top = minutes(c.start) - 9 * 60;
+          const height = minutes(c.end) - minutes(c.start);
+          html += `<div class="class" style="top:${top}px; height:${height}px;">
+                     <b>${c.moduleCode}</b> ${c.type}<br>${c.start}–${c.end}<br>${c.room}
+                   </div>`;
+        }
+        html += '</div>';
+      }
+      document.getElementById('grid').innerHTML = html;
+    }
+
+    async function loadTimetable() {
+      timetable = await (await fetch('/api/timetable')).json();
+      showUpcoming();
+      showWeek();
+    }
+
+    // ---------- Feature 3: Notifications ----------
+    async function loadNotifications() {
+      const notes = await (await fetch('/api/notifications')).json();
+
+      // Number on the bell
+      const unread = notes.filter(n => !n.read).length;
+      const count = document.getElementById('count');
+      count.textContent = unread;
+      count.classList.toggle('hidden', unread === 0);
+
+      // List in the bell panel
+      document.getElementById('notes').innerHTML = notes.map(n => `
+        <div class="note">
+          <b>${n.read ? '' : '● '}${safe(n.moduleCode)}: ${safe(n.title)}</b><br>
+          ${safe(n.body)}<br>
+          <small>${new Date(n.createdAt).toLocaleString()}</small>
+        </div>`).join('') || '<div class="note">No notifications.</div>';
+
+      // Pop up any unread one we haven't shown yet
+      const fresh = notes.find(n => !n.read && !seen.includes(n.id));
+      if (fresh) showToast(fresh);
+      seen = notes.map(n => n.id);
+    }
+
+    function showToast(n) {
+      const toast = document.getElementById('toast');
+      toast.innerHTML = `<b>${safe(n.moduleCode)}: ${safe(n.title)}</b><br>${safe(n.body)}`;
+      toast.classList.remove('hidden');
+      setTimeout(() => toast.classList.add('hidden'), 6000);   // hide after 6 seconds
+    }
+
+    // Opening the bell shows the list and marks everything as read
+    async function openBell() {
+      const panel = document.getElementById('panel');
+      panel.classList.toggle('hidden');
+      if (!panel.classList.contains('hidden')) {
+        await fetch('/api/notifications/read', { method: 'POST' });
+        document.getElementById('count').classList.add('hidden');
+      }
+    }
+
+    async function sendNotification(event) {
+      event.preventDefault();
+      await fetch('/api/notifications', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          moduleCode: document.getElementById('f-module').value,
+          title: document.getElementById('f-title').value,
+          body: document.getElementById('f-body').value
+        })
+      });
+      event.target.reset();
+      document.getElementById('panel').classList.add('hidden');
+      loadNotifications();   // the new one pops up
+    }
+
+    // ---------- Start ----------
+    loadTimetable();
+    loadNotifications();
+    setInterval(loadNotifications, 15000);   // check for new notifications every 15 s
+    setInterval(showUpcoming, 60000);        // update the countdown every minute
+  </script>
+</body>
+</html>
