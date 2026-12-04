@@ -1,0 +1,129 @@
+:root:not([data-theme="dark"]) {
+    --pico-primary: #003366;
+    --pico-primary-background: #003366;
+    --pico-primary-hover: #002244;
+    --pico-primary-hover-background: #002244;
+}
+
+/* Navigation bar */
+nav {
+    background-color: #003366;
+    padding: 10px 20px;
+}
+
+nav img {
+    height: 50px;
+    width: auto;
+    filter: invert(100%);
+    display: block;
+}
+
+/* Timetable */
+.timetable {
+    margin-top: 20px;
+}
+
+.timetable th,
+.timetable td {
+    padding: 10px;
+    text-align: center;
+    height: 42px;
+}
+
+.timetable th {
+    background-color: #003366;
+    color: white;
+}
+
+.timetable td[rowspan] {
+    background-color: #e6f2ff;
+    font-weight: bold;
+    font-size: medium;
+    border-left: 4px solid #003366;
+}
+
+/* Home page layout */
+.page-layout {
+    display: flex;
+    min-height: calc(100vh - 70px);
+}
+
+.today-sidebar {
+    width: 260px;
+    flex-shrink: 0;
+    box-sizing: border-box;
+    padding: 10px 15px;
+    border-right: 2px solid #003366;
+    background-color: #f8f9fb;
+    display: flex;
+    flex-direction: column;
+}
+
+.sidebar-btn {
+    margin-top: auto; /* pushes the button to the bottom */
+}
+
+.main-content {
+    flex: 1;
+    align-self: flex-start;   /* sits at the top instead of stretching or dropping down */
+    padding: 20px;
+}
+
+.button-row {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    width: fit-content;
+    margin: 0;                /* removes the margin-left: auto that pushed it right */
+}
+
+/* Timetable page header and back icon */
+.page-header {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    margin: 15px 20px 0;
+}
+
+.page-header h1 {
+    margin: 0;
+}
+
+.back-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    text-decoration: none;
+}
+
+.back-icon:hover {
+    background-color: #b4bdc3;
+}
+
+.button-row {
+    display: flex;
+    flex-direction: column;   /* stack the buttons vertically */
+    gap: 15px;
+    width: fit-content;
+    margin-right: auto;        /* pushes the whole group to the right */
+}
+
+.action-btn {
+    display: flex;
+    flex-direction: column;   /* icon above the text */
+    align-items: center;      /* centres both horizontally */
+    justify-content: center;  /* centres both vertically */
+    gap: 8px;
+    width: 300px;
+    height: 200px;
+    margin: 0;                /* removes Pico's default bottom margin */
+    font-size: 1.25rem;
+    font-weight: bold;
+}
+
+.action-btn .material-symbols-outlined {
+    font-size: 56px;
+}

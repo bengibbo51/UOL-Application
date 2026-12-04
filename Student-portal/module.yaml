@@ -1,0 +1,19 @@
+product: jvm/app
+
+settings:
+  kotlin:
+    serialization: json
+  ktor: enabled
+  jvm:
+    mainClass: org.jetbrains.amper.ktor.ApplicationKt
+
+dependencies:
+  - $ktor.server.core
+  - $ktor.server.netty
+  - $ktor.server.config.yaml
+  - ch.qos.logback:logback-classic:1.5.38
+  - io.ktor:ktor-server-content-negotiation
+  - io.ktor:ktor-serialization-kotlinx-json
+
+test-dependencies:
+  - $ktor.server.testHost

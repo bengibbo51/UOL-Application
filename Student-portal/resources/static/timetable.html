@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+    <link rel="stylesheet" href="styles.css"/>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />    <title>Timetable</title>
+</head>
+<body>
+
+    <!--Navigation Bar-->
+    <nav>
+        <a href="index.html">
+            <img src="images/University-of-Leeds-Logo.webp" alt="University Portal Logo" height="40">
+        </a>
+    </nav>
+    <hr>
+
+
+    <!--Timetable Heading and back button-->
+    <div class="page-header">
+        <a href="index.html" class="back-icon" aria-label="Back to home">
+            <span class="material-symbols-outlined">arrow_back</span>
+        </a>
+        <h1>Weekly Timetable</h1>
+    </div>
+
+    <!--Timetable-->
+    <table border="1" class="timetable">
+        <!--Header Days Of The Week-->
+        <thead>
+        <tr>
+            <th>time</th>
+            <th>Monday</th>
+            <th>Tuesday</th>
+            <th>Wednesday</th>
+            <th>Thursday</th>
+            <th>Friday</th>
+        </tr>
+        </thead>
+
+        <!--id for script to find timetable-->
+        <tbody id="timetable-body"></tbody>
+    </table>
+
+    <script>
+
+        //Constant table values, matching MockData
+        const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+        const FIRST_HOUR = 9;
+        const LAST_HOUR = 18;
+
+        async function loadTimetable() {
+
+            // Fetching lectures
+            const res = await fetch("/api/student/timetable");
+            const lectures = await res.json();
+
+            // Index lectures by "day-hour" so each cell can be looked up quickly
+            const starts = {};
+            for (const l of lectures) {
+                const hour = parseInt(l.startTime.split(":")[0], 10);
+                starts[`${l.dayOfTheWeek}-${hour}`] = l;
+            }
+
+            // Cells already covered by a rowspan from a lecture above
+            const covered = new Set();
+
+            // Finds empty tbody and clears it so rows arent duplicated
+            const tbody = document.getElementById("timetable-body");
+            tbody.innerHTML = "";
+
+            // Builds rows for the number of hours in the timetable
+            for (let hour = FIRST_HOUR; hour <= LAST_HOUR; hour++) {
+                const row = document.createElement("tr");
+                row.innerHTML = `<th>${hour}:00</th>`;
+
+                // Creates a cell for each one of the days
+                for (const day of DAYS) {
+                    const key = `${day}-${hour}`;
+
+                    // Checks if a lecture above is already stretching into this cell
+                    if (covered.has(key)) continue;
+
+                    // Checks if a lecture starts this day and hour
+                    // Adds additional cells depending on lectures length
+                    const lecture = starts[key];
+                    if (lecture) {
+                        for (let i = 1; i < lecture.durationHours; i++) {
+                            covered.add(`${day}-${hour + i}`);
+                        }
+                        // Adds the lecture to the cell "rowspan" makes it stretch down across its duration
+                        row.insertAdjacentHTML("beforeend", `<td rowspan="${lecture.durationHours}">${lecture.name}<br>(${lecture.room})</td>`);
+                    } else {
+                        // No lecture just add empty cell
+                        row.insertAdjacentHTML("beforeend", "<td></td>");
+                    }
+                }
+                // Adds row to table
+                tbody.appendChild(row);
+            }
+        }
+
+        loadTimetable();
+    </script>
+</body>
+</html>

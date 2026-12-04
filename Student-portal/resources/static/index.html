@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+    <link rel="stylesheet" href="styles.css"/>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
+    <title>Welcome Page</title>
+</head>
+<body>
+
+    <!--Navigation Bar-->
+    <nav>
+        <a href="index.html">
+            <img src="images/University-of-Leeds-Logo.webp" alt="University Portal Logo" height="40">
+        </a>
+    </nav>
+    <hr>
+
+    <div class="page-layout">
+        <!--Today's Timetable Sidebar-->
+        <aside class="today-sidebar">
+            <h2 id="today-heading">Today</h2>
+            <table border="1" class="timetable">
+                <thead>
+                <tr>
+                    <th>Time</th>
+                    <th id="today-day">Today</th>
+                </tr>
+                </thead>
+                <tbody id="today-body"></tbody>
+            </table>
+            <p><a href="timetable.html">View full timetable</a></p>
+        </aside>
+
+        <!--Main page content-->
+        <main class="main-content">
+            <main class="main-content">
+                <div class="button-row">
+                    <button type="button" class="action-btn">
+                        <span class="material-symbols-outlined" aria-hidden="true">how_to_reg</span>
+                        Check in
+                    </button>
+                    <button type="button" class="action-btn">
+                        <span class="material-symbols-outlined" aria-hidden="true">map</span>
+                        Campus map
+                    </button>
+                    <button type="button" class="action-btn">
+                        <span class="material-symbols-outlined" aria-hidden="true">notifications</span>
+                        Alerts
+                    </button>
+                </div>
+        </main>
+
+
+    </div>
+
+
+    <script>
+
+        // Constants for first and last hour of the timetable
+        const FIRST_HOUR = 9;
+        const LAST_HOUR = 18;
+
+        // Function to load todays timetable
+        async function loadToday() {
+
+            // Today's day name (AI used)
+            const day = new Intl.DateTimeFormat("en-GB", {timeZone: "Europe/London", weekday: "long"}).format(new Date());
+
+            // Putting "Today" in the header
+            // Putting the day name in the header cell
+            document.getElementById("today-heading").textContent = "Today";
+            document.getElementById("today-day").textContent = day;
+
+            // Fetches the lectures for the specific day
+            const res = await fetch(`/api/student/timetable/${day}`);
+            const lectures = await res.json();
+
+            // Checks if a lecture starts now
+            // Key is hour instead of day
+            const starts = {};
+            for (const l of lectures) {
+                const hour = parseInt(l.startTime.split(":")[0], 10);
+                starts[hour] = l;
+            }
+
+            // Finds empty tbody and clears it so no cells are duplicated
+            const tbody = document.getElementById("today-body");
+            tbody.innerHTML = "";
+
+            let coveredUntil = 0; // hours below this are rowspan
+
+            // Builds one row for each hour in the day
+            for (let hour = FIRST_HOUR; hour <= LAST_HOUR; hour++) {
+                const row = document.createElement("tr");
+                row.innerHTML = `<th>${hour}:00</th>`;
+
+                // Checks if a cell is covered by a lecture above
+                if (hour >= coveredUntil) {
+
+                    // Checks if a lecture starts at this hour
+                    const lecture = starts[hour];
+                    if (lecture) {
+
+                        // Works out the first hour after the lecture ends
+                        coveredUntil = hour + lecture.durationHours;
+
+                        // Adds the lecture cell
+                        row.insertAdjacentHTML("beforeend", `<td rowspan="${lecture.durationHours}">${lecture.name}<br>(${lecture.room})</td>`);
+                    } else {
+                        row.insertAdjacentHTML("beforeend", "<td></td>");
+                    }
+                }
+                // Adds row to the table
+                tbody.appendChild(row);
+            }
+        }
+
+        loadToday();
+    </script>
+
+</body>
+</html>
