@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+    <link rel="stylesheet" href="styles.css"/>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
+    <title>Sign in</title>
+</head>
+<body>
+
+    <!--Navigation Bar-->
+    <nav>
+        <a href="index.html">
+            <img src="images/University-of-Leeds-Logo.webp" alt="University Portal Logo" height="40">
+        </a>
+    </nav>
+    <hr>
+
+    <!--Heading and back button-->
+    <div class="page-header">
+        <a href="index.html" class="back-icon" aria-label="Back to home">
+            <span class="material-symbols-outlined">arrow_back</span>
+        </a>
+        <h1>Sign in</h1>
+    </div>
+
+    <!--Sign in form-->
+    <article class="login-card">
+        <form id="login">
+            <label>Username<input name="username" autocomplete="username" required></label>
+            <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+            <button>Sign in</button>
+            <p id="login-status" role="status"></p>
+        </form>
+        <footer><small>Accounts are provided by portal staff.</small></footer>
+    </article>
+
+    <script>
+        async function submitForm(id, endpoint, statusId){document.getElementById(id).addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget;const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:f.username.value,password:f.password.value})});if(r.ok)location.href='/index.html';else{let d={};try{d=await r.json()}catch{}document.getElementById(statusId).textContent=d.error||'Unable to continue.';}});}
+        submitForm('login','/api/login','login-status');
+    </script>
+</body>
+</html>

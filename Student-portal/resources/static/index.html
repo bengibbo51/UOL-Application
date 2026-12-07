@@ -45,11 +45,14 @@
                         <span class="material-symbols-outlined" aria-hidden="true">map</span>
                         Campus map
                     </button>
-                    <button type="button" class="action-btn">
+                    <button type="button" class="action-btn" onclick="event.stopPropagation(); const b=document.querySelector('.bell'); b ? b.click() : location.href='login.html'">
                         <span class="material-symbols-outlined" aria-hidden="true">notifications</span>
                         Alerts
                     </button>
                 </div>
+                <section id="alerts">
+                    <form id="alert-form" hidden><h3>Staff: post an alert</h3><label>Title<input name="title" required maxlength="120"></label><label>Message<textarea name="message" required maxlength="1000"></textarea></label><button>Post alert</button><p id="alert-status" role="status"></p></form>
+                </section>
         </main>
 
 
@@ -117,8 +120,14 @@
             }
         }
 
-        loadToday();
+        document.getElementById('alert-form').addEventListener('submit', async e => {
+            e.preventDefault(); const f=e.currentTarget; const r=await fetch('/api/alerts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:f.title.value,message:f.message.value})});
+            document.getElementById('alert-status').textContent=r.ok?'Alert posted.':'Could not post alert.'; if(r.ok){f.reset();window.portalCheck?.();}
+        });
+        async function loadAccount(){ const r=await fetch('/api/me'); if(!r.ok)return; const u=await r.json(); document.getElementById('alert-form').hidden=u.role!=='staff'; }
+        loadToday(); loadAccount();
     </script>
 
+    <script src="portal.js"></script>
 </body>
 </html>
